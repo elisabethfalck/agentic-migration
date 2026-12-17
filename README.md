@@ -23,6 +23,13 @@ And of course, feel free to reach out to me on [LinkedIn](https://www.linkedin.c
 
 ## The method
 
+Before moving anything to the new platform, set up a solid software development lifecycle (SDLC). That means having these in place first:
+
+CI/CD pipelines to build, test, and deploy automatically
+Automated testing to catch regressions during the migration
+Isolated development environments for each developer, plus a dedicated one for the AI agent
+
+With these foundations in place, every migration step can be tested, reviewed, and rolled back safely.
 1. **Plan:** break the migration into phases and tasks, ordered by dependencies.
    → [migration/plan/](migration/plan/)
 2. **Context:** give the agent the legacy code and the rules of the project.
