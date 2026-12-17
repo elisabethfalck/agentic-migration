@@ -1,0 +1,28 @@
+repos:
+  - repo: local
+    hooks:
+      - id: dbt-build-modified-models
+        name: dbt build modified models
+        entry: bash -c '
+          cd target-dbt || exit 0;
+          MODELS="";
+          for f in "$@"; do
+            if [[ "$f" == target-dbt/models/*.sql ]]; then
+              MODEL=$(basename "$f" .sql);
+              MODELS="$MODELS $MODEL";
+            fi;
+          done;
+          if [ -z "$MODELS" ]; then
+            echo "No dbt models changed, skipping.";
+            exit 0;
+          fi;
+          if [ ! -d "dbt_packages/dbt_utils" ]; then
+            echo "Installing dbt packages...";
+            dbt deps;
+          fi;
+          echo "Building models:$MODELS";
+          dbt build --select $MODELS;
+          '
+        language: system
+        files: ^target-dbt/models/.*\.sql$
+        pass_filenames: true

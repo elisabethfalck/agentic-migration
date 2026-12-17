@@ -1,0 +1,23 @@
+demo_dataplatform: 
+  target: dev
+  outputs:
+    dev:
+      # used when running on development environment (prerequisite: az login before)
+      authentication: CLI
+      type: fabric
+      driver: 'ODBC Driver 18 for SQL Server' # (The ODBC Driver installed on your system)
+      database: "{{ env_var('DBT_DATABASE') }}"
+      schema: "{{ env_var('DBT_SCHEMA') }}"
+      threads: 4
+      query_tag: none
+      host: "{{ env_var('DBT_HOST') }}"
+    test:
+      # used when running on development environment (prerequisite: az login before)
+      authentication: CLI
+      type: fabric
+      driver: 'ODBC Driver 18 for SQL Server' # (The ODBC Driver installed on your system)
+      database: "{{ env_var('DBT_DATABASE') }}"
+      schema: edw
+      threads: 4
+      query_tag: none
+      host: "{{ env_var('DBT_HOST') }}"

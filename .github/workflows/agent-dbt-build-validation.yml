@@ -1,0 +1,164 @@
+name: Agent dbt build validation
+
+on:
+  pull_request:
+    types: [ready_for_review]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Branch name or SHA to run against. Defaults to main.'
+        required: false
+        type: string
+        default: 'main'
+      models:
+        description: 'Optional: override model selection. Space-separated names or "all". Leave blank to auto-detect.'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  dbt-validate:
+    runs-on: ubuntu-latest
+    environment: copilot
+
+    env:
+      FABRIC_TENANT_ID: ${{ secrets.FABRIC_TENANT_ID }}
+      FABRIC_CLIENT_ID: ${{ secrets.FABRIC_CLIENT_ID }}
+      FABRIC_CLIENT_SECRET: ${{ secrets.FABRIC_CLIENT_SECRET }}
+      DBT_DATABASE: ${{ vars.DBT_DATABASE }}
+      DBT_HOST: ${{ vars.DBT_HOST }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || '' }}
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install ODBC Driver 18
+        run: |
+          curl -sSL https://packages.microsoft.com/keys/microsoft.asc | sudo gpg --batch --yes --dearmor -o /usr/share/keyrings/microsoft-prod.gpg
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/microsoft-prod.gpg] https://packages.microsoft.com/ubuntu/22.04/prod jammy main" | sudo tee /etc/apt/sources.list.d/mssql-release.list
+          sudo apt-get update -qq
+          ACCEPT_EULA=Y sudo apt-get install -y msodbcsql18 unixodbc-dev
+
+      - name: Install dbt-fabric
+        run: pip install dbt-fabric
+
+      - name: Write profiles.yml
+        run: |
+          mkdir -p ~/.dbt
+          cat > ~/.dbt/profiles.yml << 'PROFILE'
+          demo_dataplatform:
+            target: agent
+            outputs:
+              agent:
+                authentication: ServicePrincipal
+                type: fabric
+                driver: 'ODBC Driver 18 for SQL Server'
+                tenant_id: "{{ env_var('FABRIC_TENANT_ID') }}"
+                client_id: "{{ env_var('FABRIC_CLIENT_ID') }}"
+                client_secret: "{{ env_var('FABRIC_CLIENT_SECRET') }}"
+                host: "{{ env_var('DBT_HOST') }}"
+                database: "{{ env_var('DBT_DATABASE') }}"
+                schema: agent
+                threads: 4
+          PROFILE
+
+      - name: dbt deps
+        working-directory: target-dbt
+        run: dbt deps
+
+      - name: dbt debug
+        working-directory: target-dbt
+        run: dbt debug
+
+      - name: Resolve models to build
+        id: changed
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            if [ "${{ inputs.models }}" = "all" ]; then
+              MODELS=""
+              echo "Building all models"
+            elif [ -n "${{ inputs.models }}" ]; then
+              MODELS="${{ inputs.models }}"
+            else
+              BASE_SHA=$(git merge-base origin/main HEAD)
+              MODELS=$(git diff --name-only "${BASE_SHA}" HEAD -- 'target-dbt/models/' \
+                | grep '\.sql$' \
+                | sed 's|.*/||;s|\.sql$||' \
+                | tr '\n' ' ')
+            fi
+          else
+            # PR trigger: detect changed models
+            BASE_SHA="${{ github.event.pull_request.base.sha }}"
+            MODELS=$(git diff --name-only "${BASE_SHA}" HEAD -- 'target-dbt/models/' \
+              | grep '\.sql$' \
+              | sed 's|.*/||;s|\.sql$||' \
+              | tr '\n' ' ')
+          fi
+          echo "models=$MODELS" >> $GITHUB_OUTPUT
+          IS_ALL=$( [[ "${{ inputs.models }}" = "all" ]] && echo 'true' || echo 'false' )
+          echo "all_models=$IS_ALL" >> $GITHUB_OUTPUT
+          echo "Models to build: ${MODELS:-<all>}"
+
+      - name: dbt build
+        id: dbt_build
+        working-directory: target-dbt
+        run: |
+          MODELS="${{ steps.changed.outputs.models }}"
+          ALL="${{ steps.changed.outputs.all_models }}"
+          if [ "$ALL" = "true" ]; then
+            dbt build --no-use-colors 2>&1 | tee /tmp/dbt_output.txt
+          elif [ -z "$MODELS" ]; then
+            echo "No dbt model changes detected."
+            echo "No dbt model changes detected." > /tmp/dbt_output.txt
+            exit 0
+          else
+            dbt build --no-use-colors --select $MODELS 2>&1 | tee /tmp/dbt_output.txt
+          fi
+          echo "exit_code=${PIPESTATUS[0]}" >> $GITHUB_OUTPUT
+
+      - name: Write step summary
+        if: always()
+        run: |
+          OUTPUT=$(cat /tmp/dbt_output.txt 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | tail -c 3000 || echo 'No dbt output captured.')
+          EXIT="${{ steps.dbt_build.outputs.exit_code }}"
+          ICON=$([ "$EXIT" = "0" ] && echo "✅" || echo "❌")
+          {
+            echo "## ${ICON} dbt build result"
+            echo '```'
+            echo "$OUTPUT"
+            echo '```'
+            echo "_Schema: \`agent\` in demo workspace_"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Post PR comment
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            let output = '';
+            try {
+              output = fs.readFileSync('/tmp/dbt_output.txt', 'utf8').replace(/\x1b\[[0-9;]*m/g, '').slice(-3000);
+            } catch (e) {
+              output = 'No dbt output captured.';
+            }
+            const success = '${{ steps.dbt_build.outputs.exit_code }}' === '0';
+            const icon = success ? '✅' : '❌';
+            const body = `## ${icon} dbt build result\n\n\`\`\`\n${output}\n\`\`\`\n\n_Schema: \`agent\` in demo workspace_`;
+            github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body
+            });

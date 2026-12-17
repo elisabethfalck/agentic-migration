@@ -1,0 +1,17 @@
+demo_dataplatform:
+  target: agent
+  outputs:
+    agent:
+      # Service Principal auth — credentials come from GitHub Actions secrets
+      # Never use CLI auth here (Copilot agent cannot run `az login`)
+      authentication: ServicePrincipal
+      type: fabric
+      driver: 'ODBC Driver 18 for SQL Server'
+      tenant_id: "{{ env_var('FABRIC_TENANT_ID') }}"
+      client_id: "{{ env_var('FABRIC_CLIENT_ID') }}"
+      client_secret: "{{ env_var('FABRIC_CLIENT_SECRET') }}"
+      host: "{{ env_var('DBT_HOST') }}"
+      database: "{{ env_var('DBT_DATABASE') }}"
+      schema: "{{ env_var('DBT_FABRIC_SCHEMA', 'agent') }}"
+      threads: 4
+      query_tag: copilot-agent

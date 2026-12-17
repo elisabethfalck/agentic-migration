@@ -1,0 +1,74 @@
+name: Agent Migration Validation
+
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: 'Major phase(s) to validate (e.g. "2" or "1,2,3"). Leave blank for all.'
+        required: false
+        type: choice
+        options:
+          - ''
+          - '1'
+          - '2'
+          - '3'
+          - '4'
+      model:
+        description: 'Single model to validate (e.g. "DimVendor"). Overrides phase filter.'
+        required: false
+        type: string
+        default: ''
+      approve:
+        description: 'Manually approve a model (e.g. "DimCalendar"). Skips validation checks.'
+        required: false
+        type: string
+        default: ''
+      approve_reason:
+        description: 'Reason for manual approval.'
+        required: false
+        type: string
+        default: 'Manually approved after review'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    environment: copilot
+
+    env:
+      FABRIC_TENANT_ID: ${{ secrets.FABRIC_TENANT_ID }}
+      FABRIC_CLIENT_ID: ${{ secrets.FABRIC_CLIENT_ID }}
+      FABRIC_CLIENT_SECRET: ${{ secrets.FABRIC_CLIENT_SECRET }}
+      DBT_HOST: ${{ vars.DBT_HOST }}
+      DBT_DATABASE: ${{ vars.DBT_DATABASE }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install ODBC Driver 18
+        run: |
+          curl -sSL https://packages.microsoft.com/keys/microsoft.asc | sudo gpg --batch --yes --dearmor -o /usr/share/keyrings/microsoft-prod.gpg
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/microsoft-prod.gpg] https://packages.microsoft.com/ubuntu/22.04/prod jammy main" | sudo tee /etc/apt/sources.list.d/mssql-release.list
+          sudo apt-get update -qq
+          ACCEPT_EULA=Y sudo apt-get install -y msodbcsql18 unixodbc-dev
+
+      - name: Install Python dependencies
+        run: pip install pyodbc azure-identity pyyaml
+
+      - name: Run validation
+        run: |
+          ARGS=""
+          if [ -n "${{ inputs.approve }}" ]; then
+            ARGS="--approve ${{ inputs.approve }} --approve-reason '${{ inputs.approve_reason }}'"
+          elif [ -n "${{ inputs.model }}" ]; then
+            ARGS="--model ${{ inputs.model }}"
+          elif [ -n "${{ inputs.phase }}" ]; then
+            ARGS="--phase ${{ inputs.phase }}"
+          fi
+          python .github/scripts/validate_models.py $ARGS

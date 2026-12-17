@@ -1,0 +1,11 @@
+version: 2
+
+sources:
+  - name: merge_staging
+    database: "{{ env_var('DBT_DATABASE') }}"
+    schema: merge_staging
+    tables:
+      - name: dbo_Customer
+      - name: dbo_Default Dimension
+      - name: dbo_Dimension Value
+      - name: dbo_Vendor

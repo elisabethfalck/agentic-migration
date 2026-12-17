@@ -1,0 +1,70 @@
+{
+  // Name of the development container
+  "name": "DBT Development Accelerator", // ← Modify (Optional)
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": ".."
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "ms-python.flake8",
+        "ms-vscode.vscode-json",
+        "innoverio.vscode-dbt-power-user"
+      ],
+      "settings": {
+        "python.defaultInterpreterPath": "/usr/local/bin/python",
+        "dbt.executablePath": "/usr/local/bin/dbt",
+        "dbt.pythonPath": "/usr/local/bin/python", 
+        "dbt.profilesDir": "/home/vscode/.dbt",
+        "dbt.projectDir": "${containerWorkspaceFolder}/target-dbt",
+        "dbt.enableTelemetry": false,
+        "dbtPowerUser.formatter": "sqlfluff",
+        "python.envFile": "/home/vscode/.dbt/.env",
+        "terminal.integrated.enablePersistentSessions": true,
+        "git.openRepositoryInParentFolders": "always",
+        "git.autoRepositoryDetection": true,
+        "sqlfluff.linter.run": "off",
+        "sqlfluff.format.enabled": true,
+        "sqlfluff.executable": "sqlfluff"
+      },
+      "files.associations": {
+        "*.yaml": "jinja-yaml",
+        "*.yml": "jinja-yaml",
+        "*.sql": "jinja-sql",
+        "*.md": "jinja-md"
+      }
+    }
+  },
+  
+  "forwardPorts": [8080],
+  "remoteUser": "vscode",
+  
+  "mounts": [
+    {
+      // Mount root profiles folder that has sub-profile folders
+      "source": "${localWorkspaceFolder}/.dbt_profiles", // Repo-local profiles folder
+      "target": "/home/vscode/profiles",
+      "type": "bind"
+    },
+    {
+      // Mount SSH keys for git operations - will be ignored if .ssh doesn't exist
+      "source": "${localEnv:HOME}${localEnv:USERPROFILE}/.ssh",
+      "target": "/home/vscode/.ssh",
+      "type": "bind",
+      "consistency": "cached"
+    }
+  ],
+  "containerEnv": {
+    "DBT_PROFILES_DIR": "/home/vscode/.dbt"
+  },
+  "postCreateCommand": [
+    "echo '\\n👉 Please run: source switch-profile <profile-name> (replace with your profile)\\n'",
+    "git config --global --add safe.directory '*'",
+    "git config --global user.email 'developer@example.com'",
+    "git config --global user.name 'Developer'",
+    "chmod 700 /home/vscode/.ssh 2>/dev/null || true",
+    "chmod 600 /home/vscode/.ssh/* 2>/dev/null || true"
+  ]
+}

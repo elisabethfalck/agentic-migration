@@ -1,0 +1,18 @@
+version: 2
+
+seeds:
+  - name: migration_manifest
+    description: >
+      Source of truth for migration phases. Lists every model that must be
+      migrated and validated. Can be joined on agent.LogValidation to track progress in the migration. 
+    columns:
+      - name: phase
+        description: "Migration phase from migration plan"
+      - name: task_id
+        description: "Task number from migration plan"
+      - name: model_name
+        description: "dbt model / table name (e.g. DimVendor, FactSales)"
+      - name: model_type
+        description: "dim, fact, or bridge"
+      - name: validation_target
+        description: "The legacy model to validate against"

@@ -1,0 +1,73 @@
+name: Copilot Setup Steps
+
+on:
+  workflow_dispatch:
+
+jobs:
+  copilot-setup-steps:
+    runs-on: ubuntu-latest
+    environment: copilot
+
+    steps:
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install ODBC Driver 18 for SQL Server
+        run: |
+          UBUNTU_VER=$(lsb_release -rs)
+          UBUNTU_CODENAME=$(lsb_release -cs)
+          curl -sSL https://packages.microsoft.com/keys/microsoft.asc | sudo gpg --batch --yes --dearmor -o /usr/share/keyrings/microsoft-prod.gpg
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/microsoft-prod.gpg] https://packages.microsoft.com/ubuntu/${UBUNTU_VER}/prod ${UBUNTU_CODENAME} main" | sudo tee /etc/apt/sources.list.d/mssql-release.list
+          sudo apt-get update -qq
+          ACCEPT_EULA=Y sudo apt-get install -y msodbcsql18 unixodbc-dev
+
+      - name: Install dbt-fabric
+        run: pip install dbt-fabric
+
+      - name: Export credentials to agent session and write profiles.yml
+        run: |
+          echo "DBT_FABRIC_SCHEMA=agent" >> "$GITHUB_ENV"
+          echo "DBT_HOST=${{ vars.DBT_HOST }}" >> "$GITHUB_ENV"
+          echo "DBT_DATABASE=${{ vars.DBT_DATABASE }}" >> "$GITHUB_ENV"
+          mkdir -p ~/.dbt
+          cat > ~/.dbt/profiles.yml << 'PROFILE'
+          demo_dataplatform:
+            target: agent
+            outputs:
+              agent:
+                authentication: ServicePrincipal
+                type: fabric
+                driver: 'ODBC Driver 18 for SQL Server'
+                tenant_id: "{{ env_var('FABRIC_TENANT_ID') }}"
+                client_id: "{{ env_var('FABRIC_CLIENT_ID') }}"
+                client_secret: "{{ env_var('FABRIC_CLIENT_SECRET') }}"
+                host: "{{ env_var('DBT_HOST') }}"
+                database: "{{ env_var('DBT_DATABASE') }}"
+                schema: "{{ env_var('DBT_FABRIC_SCHEMA', 'agent') }}"
+                threads: 4
+                query_tag: copilot-agent
+          PROFILE
+
+      - name: Install pre-commit and configure global hooks path
+        run: |
+          pip install pre-commit
+          mkdir -p /home/runner/.git-hooks
+          cat > /home/runner/.git-hooks/pre-commit << 'HOOK'
+          #!/bin/bash
+          # Run pre-commit if available and in a git repo
+          if command -v pre-commit &>/dev/null && [ -f .pre-commit-config.yaml ]; then
+            pre-commit run --config .pre-commit-config.yaml --files $(git diff --cached --name-only)
+          fi
+          HOOK
+          chmod +x /home/runner/.git-hooks/pre-commit
+          git config --global core.hooksPath /home/runner/.git-hooks
+
+      - name: Verify tool installations
+        run: |
+          echo "=== Coding Agent Environment ==="
+          dbt --version
+          pre-commit --version
+          echo "Git hooks path: $(git config --global core.hooksPath)"
+          echo "================================="
