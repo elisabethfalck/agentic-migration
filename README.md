@@ -23,13 +23,18 @@ And of course, feel free to reach out to me on [LinkedIn](https://www.linkedin.c
 
 ## The method
 
-Before moving anything to the new platform, set up a solid software development lifecycle (SDLC). That means having these in place first:
+Before moving anything to the new platform, set up a solid software development lifecycle (SDLC). 
 
-CI/CD pipelines to build, test, and deploy automatically
-Automated testing to catch regressions during the migration
-Isolated development environments for each developer, plus a dedicated one for the AI agent
+That means having these in place first:
+
+- CI/CD pipelines to build, test, and deploy automatically
+- Automated testing to catch regressions during the migration
+- Isolated development environments for each developer, plus a dedicated one for the AI agent
 
 With these foundations in place, every migration step can be tested, reviewed, and rolled back safely.
+
+Now, on the actual Agentic Migration, make sure to setup the following:
+
 1. **Plan:** break the migration into phases and tasks, ordered by dependencies.
    → [migration/plan/](migration/plan/)
 2. **Context:** give the agent the legacy code and the rules of the project.
@@ -38,6 +43,7 @@ With these foundations in place, every migration step can be tested, reviewed, a
    → [.github/skills/](.github/skills/)
 4. **Tools:** let the agent build, test and compare its work against the legacy output, so it can check itself.
    → [.github/workflows/](.github/workflows/), [.github/scripts/](.github/scripts/), [.vscode/mcp.json](.vscode/mcp.json)
+
 
 The agent then works through the plan one task at a time: **migrate → build → validate → fix**.
 
